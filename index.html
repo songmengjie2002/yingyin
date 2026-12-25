@@ -1,0 +1,1384 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<title>影音读书记录</title>
+<meta name="description" content="记录看过的书、电影、电视剧和想看清单，按年份翻页浏览。数据保存在本机，离线也能打开。" />
+<!-- PWA -->
+<link rel="manifest" href="manifest.webmanifest" />
+<meta name="theme-color" content="#e9e4d8" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#171a17" media="(prefers-color-scheme: dark)" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="书影音档案" />
+<link rel="apple-touch-icon" href="apple-touch-icon.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#e9e4d8; --surface:#f7f3ea; --paper:#fbf8f1; --paper-edge:#e3dac6;
+  --text:#2b2b26; --dim:#7a7668; --border:#ddd5c2;
+  --accent:#2e7d5b; --on-accent:#fff; --ochre:#c07a3a;
+  --blue:#2470c2; --green:#2c9a4b; --danger:#c0392b;
+  --card-foot:#fff; --shadow:rgba(60,50,20,.18);
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#171a17; --surface:#22261f; --paper:#262b22; --paper-edge:#39402f;
+    --text:#ece7da; --dim:#a39d8c; --border:#3a4033;
+    --accent:#5cb98f; --on-accent:#0e241a; --ochre:#d99a5b;
+    --blue:#6db3ec; --green:#5cc47c; --danger:#e57373;
+    --card-foot:#262b22; --shadow:rgba(0,0,0,.45);
+  }
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100dvh;margin:0;overflow:hidden;overscroll-behavior:none;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif}
+button{font:inherit;color:inherit;background:none;border:none;cursor:pointer;min-height:36px;padding:0}
+button:disabled{opacity:.35;cursor:default}
+input,textarea,select{font:inherit}
+.serif{font-family:"Noto Serif SC","Songti SC","STSong","SimSun",serif}
+#app{display:flex;flex-direction:column;height:100dvh;width:100%;overflow:hidden;background:var(--bg)}
+main{flex:1;min-height:0;display:flex;flex-direction:column;width:100%;
+  padding:0 16px max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  padding-top:env(safe-area-inset-top,0px)}
+@media(min-width:640px){main{padding-left:24px;padding-right:24px}}
+@media(min-width:768px){main{padding-left:32px;padding-right:32px}}
+@media(min-width:1024px){main{padding-left:48px;padding-right:48px}}
+@media(min-width:1280px){main{padding-left:64px;padding-right:64px}}
+.scroll-area{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+
+/* ---- top bar (fixed) ---- */
+.topbar{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-top:16px}
+@media(min-width:768px){.topbar{gap:12px;padding-top:24px}}
+@media(max-height:560px){.topbar{padding-top:8px}}
+.tabs{display:flex;border-radius:999px;border:1px solid var(--border);background:var(--surface);padding:4px}
+.tabs button{border-radius:999px;padding:4px 12px;font-size:14px;color:var(--dim);white-space:nowrap}
+@media(min-width:768px){.tabs button{padding:6px 20px;font-size:16px}}
+.tabs button[aria-selected="true"]{background:var(--accent);color:var(--on-accent)}
+.year-pills{display:flex;flex-wrap:wrap;gap:6px}
+.year-pills[hidden]{display:none}
+.year-pills button{border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--dim);padding:4px 12px;font-size:14px}
+.year-pills button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
+.top-actions{margin-left:auto;display:flex;gap:8px;align-items:center}
+.btn-install{border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--dim);
+  padding:4px 12px;font-size:14px;white-space:nowrap;display:flex;align-items:center;gap:6px}
+.btn-install .dot{width:8px;height:8px;border-radius:50%;background:var(--ochre);flex:none}
+.btn-install.ready .dot{background:var(--green)}
+.btn-add{border-radius:999px;background:var(--accent);color:var(--on-accent);padding:4px 16px;font-size:14px;font-weight:600;white-space:nowrap}
+@media(min-width:768px){.btn-add,.btn-install{padding:6px 20px;font-size:16px}}
+@media(max-width:430px){.tabs button{padding:4px 9px}.btn-install{padding:4px 9px}.btn-add{padding:4px 12px}}
+
+/* ---- archive ---- */
+.view{flex:1;min-height:0;display:flex;flex-direction:column}
+.stats{flex:none;display:flex;align-items:stretch;margin-top:20px;padding:0 4px}
+@media(min-width:768px){.stats{margin-top:32px}}
+@media(max-height:560px){.stats{margin-top:8px}}
+.stats button{text-align:left;padding-right:32px}
+@media(min-width:768px){.stats button{padding-right:56px}}
+.stats button+button{border-left:1px solid var(--border);padding-left:32px;padding-right:0}
+@media(min-width:768px){.stats button+button{padding-left:56px}}
+.stats .lab{display:block;font-size:14px;color:var(--dim)}
+@media(min-width:768px){.stats .lab{font-size:16px}}
+.stats .num{display:flex;align-items:baseline;gap:4px;margin-top:2px}
+.stats .num b{font-size:40px;line-height:1.1}
+@media(min-width:768px){.stats .num b{font-size:52px}}
+@media(max-height:560px){.stats .num b{font-size:30px}}
+.stats .num span{font-size:18px;color:var(--dim)}
+.shelf-wrap{flex:1;min-height:0;display:flex;flex-direction:column;margin:8px -16px 0}
+@media(min-width:640px){.shelf-wrap{margin-left:-24px;margin-right:-24px}}
+@media(min-width:768px){.shelf-wrap{margin-left:-32px;margin-right:-32px}}
+@media(min-width:1024px){.shelf-wrap{margin-left:-48px;margin-right:-48px}}
+@media(min-width:1280px){.shelf-wrap{margin-left:-64px;margin-right:-64px}}
+.shelf{flex:1;min-height:0;display:flex;align-items:center;overflow-x:auto;overflow-y:hidden;
+  overscroll-behavior-x:contain;scroll-snap-type:x mandatory;touch-action:pan-x;
+  padding:12px var(--sidePad,40px);gap:var(--gap,20px);scrollbar-width:none}
+.shelf::-webkit-scrollbar{display:none}
+.shelf-slot{flex:none;scroll-snap-align:center;width:var(--cardW,280px)}
+.pile{position:relative;height:calc(var(--stackTop) + var(--coverH) + var(--bottomH))}
+.pile-layer{position:absolute;display:block;overflow:hidden;border:1px solid rgba(46,38,22,.38);
+  box-shadow:inset 0 1.5px 0 rgba(255,255,255,.6),inset 3px 0 5px rgba(46,38,22,.28),inset -3px 0 5px rgba(46,38,22,.28),0 -4px 7px rgba(46,38,22,.32),0 1px 2px rgba(46,38,22,.3)}
+.pile-layer .shade{position:absolute;left:0;right:0;top:0;
+  background:linear-gradient(to bottom,rgba(255,255,255,.22) 0%,rgba(255,255,255,0) 30%,rgba(46,38,22,0) 55%,rgba(46,38,22,.26) 100%)}
+.archive-card{position:absolute;left:0;width:100%;text-align:left;display:block}
+.archive-card .cardbody{display:block;overflow:hidden;background:var(--card-foot);
+  box-shadow:0 -4px 8px rgba(46,38,22,.32),0 16px 34px var(--shadow);outline:1px solid rgba(0,0,0,.08)}
+.front-cover{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:10px;padding:20px;text-align:center;color:#fff;overflow:hidden}
+.front-cover::before,.front-cover::after{content:"";position:absolute;border-radius:50%;border:1px solid rgba(255,255,255,.35)}
+.front-cover::before{width:70%;aspect-ratio:1;top:-28%;right:-22%}
+.front-cover::after{width:52%;aspect-ratio:1;bottom:-24%;left:-16%}
+.front-cover .cat{font-size:11px;letter-spacing:.45em;opacity:.85;position:relative;z-index:1}
+.front-cover .ttl{font-size:clamp(24px,calc(var(--cardW)*.105),44px);line-height:1.25;font-weight:700;position:relative;z-index:1}
+.front-cover .auth{font-size:13px;opacity:.85;position:relative;z-index:1}
+.front-cover.empty{background:var(--surface);color:var(--dim);font-size:16px}
+.front-cover.future{background:linear-gradient(to bottom,#c9c9c9,#b8b8b8 55%,#a3a3a3);color:rgba(255,255,255,.92);
+  font-size:14px;letter-spacing:.35em}
+@media(prefers-color-scheme:dark){.front-cover.future{background:linear-gradient(to bottom,#3c4038,#33372f 55%,#2a2e26)}}
+.card-foot{position:relative;display:block;padding:0 12px;text-align:center}
+.card-foot .yr{display:block;line-height:1;font-weight:600;letter-spacing:.02em;font-size:calc(var(--cardW)*.165)}
+.card-foot .yr.dim{color:var(--dim)}
+.card-foot .counts{margin-top:6px;display:block;color:var(--dim);white-space:nowrap;
+  font-size:max(10px,calc(var(--cardW)*.042));line-height:1.35}
+.badge{position:absolute;left:50%;transform:translateX(-50%);z-index:2}
+.badge svg{width:100%;height:100%;display:block;filter:drop-shadow(0 4px 10px rgba(60,50,20,.25))}
+.dots{flex:none;display:flex;justify-content:center;padding-bottom:4px}
+.dots button{display:flex;align-items:center;padding:0 6px;min-height:36px}
+.dots i{display:block;height:6px;width:6px;border-radius:999px;background:color-mix(in srgb,var(--dim) 40%,transparent);transition:all .3s}
+.dots button[aria-current="true"] i{width:16px;background:var(--accent)}
+.hint{flex:none;padding-bottom:12px;text-align:center;font-size:12px;color:var(--dim);margin:4px 0 0}
+@media(min-width:768px){.hint{font-size:14px}}
+@media(max-height:560px){.hint{display:none}}
+
+/* ---- book ---- */
+.book{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;margin-top:16px;
+  border-radius:6px 16px 16px 6px;border:1px solid var(--paper-edge);background:var(--paper);
+  box-shadow:0 18px 40px var(--shadow)}
+@media(min-width:768px){.book{margin-top:24px}}
+@media(max-height:560px){.book{margin-top:8px}}
+.book::before{content:"";position:absolute;top:0;bottom:0;left:0;width:20px;z-index:2;pointer-events:none;
+  background:linear-gradient(to right,rgba(0,0,0,.15),rgba(0,0,0,.05) 55%,transparent)}
+.book-scroll{flex:1;min-height:0}
+.book-page{min-height:100%;display:flex;flex-direction:column;padding:28px 24px 28px 36px}
+@media(min-width:640px){.book-page{padding:28px 40px 28px 48px}}
+@media(min-width:768px){.book-page{padding:40px 56px 40px 64px}}
+@media(min-width:1024px){.book-page{padding:40px 80px 40px 96px}}
+@keyframes page-next{from{transform:perspective(1400px) rotateY(-14deg);opacity:.35}to{transform:perspective(1400px) rotateY(0);opacity:1}}
+@keyframes page-prev{from{transform:perspective(1400px) rotateY(14deg);opacity:.35}to{transform:perspective(1400px) rotateY(0);opacity:1}}
+.page-next{animation:page-next .38s ease-out;transform-origin:left center}
+.page-prev{animation:page-prev .38s ease-out;transform-origin:right center}
+@media(prefers-reduced-motion:reduce){.page-next,.page-prev{animation:none}}
+.page-num{flex:none;padding-bottom:12px;text-align:center;font-size:12px;color:var(--dim);margin:0}
+.page-controls{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px}
+.page-controls .nav-btn{border-radius:999px;border:1px solid var(--border);background:var(--surface);padding:4px 16px;font-size:14px;white-space:nowrap}
+.chapters{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+.chapters button{border-radius:999px;padding:4px 12px;font-size:14px;color:var(--dim)}
+.chapters button[aria-current="page"]{background:var(--accent);color:var(--on-accent)}
+.cover-page{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.cover-page .kicker{font-size:12px;letter-spacing:.5em;color:var(--dim);margin:0}
+.cover-page h1{margin:12px 0 0;font-size:76px;line-height:1;font-weight:700;letter-spacing:.02em;color:var(--accent)}
+@media(min-width:640px){.cover-page h1{font-size:96px}}
+@media(min-width:768px){.cover-page h1{font-size:124px}}
+.cover-page .rule{margin-top:20px;height:1px;width:96px;background:var(--ochre)}
+.cover-page .sum{margin-top:20px;font-size:14px;color:var(--dim)}
+.collage{margin-top:28px;display:flex;align-items:flex-end;justify-content:center;gap:10px}
+@media(min-width:768px){.collage{margin-top:40px;gap:16px}}
+.collage .mini{width:56px}
+@media(min-width:640px){.collage .mini{width:80px}}
+@media(min-width:768px){.collage .mini{width:96px}}
+@media(min-width:1024px){.collage .mini{width:112px}}
+.btn-outline{margin-top:36px;border-radius:999px;border:1px solid var(--accent);color:var(--accent);padding:6px 24px;font-size:14px;font-weight:600}
+.chapter-head{display:flex;align-items:baseline;gap:12px}
+.chapter-head h2{margin:0;font-size:30px;font-weight:700}
+@media(min-width:768px){.chapter-head h2{font-size:36px}}
+.chapter-head .n{font-size:14px}
+.chapter-head .line{flex:1;height:1px;background:var(--border)}
+.grid{list-style:none;margin:24px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:24px 16px}
+@media(min-width:640px){.grid{grid-template-columns:repeat(4,1fr)}}
+@media(min-width:768px){.grid{grid-template-columns:repeat(5,1fr);gap:36px 24px;margin-top:32px}}
+@media(min-width:1024px){.grid{grid-template-columns:repeat(6,1fr)}}
+@media(min-width:1280px){.grid{grid-template-columns:repeat(8,1fr)}}
+.grid button{display:block;width:100%;text-align:left;min-height:0}
+.cover{position:relative;aspect-ratio:2/3;width:100%;border-radius:3px;overflow:hidden;color:#fff;
+  display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;
+  padding:12px 8px;box-shadow:0 6px 16px rgba(60,50,20,.25)}
+.cover::before{content:"";position:absolute;width:75%;aspect-ratio:1;border-radius:50%;
+  border:1px solid rgba(255,255,255,.32);top:-30%;right:-25%}
+.cover .cat{font-size:10px;letter-spacing:.3em;opacity:.88;position:relative;z-index:1}
+.cover .ttl{font-size:15px;line-height:1.4;font-weight:700;position:relative;z-index:1;word-break:break-all}
+@media(min-width:768px){.cover .ttl{font-size:17px}}
+.cover .auth{font-size:10px;opacity:.85;position:relative;z-index:1;min-height:13px}
+.cover-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top;z-index:3}
+.pile-layer img,.front-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top;z-index:2}
+.pile-layer .shade{z-index:3}
+.item-title{margin-top:8px;display:block;font-size:14px;line-height:1.35;font-weight:600}
+@media(min-width:768px){.item-title{font-size:16px}}
+.item-meta{display:block;font-size:12px;color:var(--dim)}
+.item-date{display:block;margin-top:2px;font-size:12px;color:var(--ochre)}
+.item-stars{display:block;font-size:12px;color:var(--ochre)}
+.item-stars .off{color:var(--border)}
+.item-note{margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12px;color:var(--dim)}
+.empty-state{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:40px 0}
+.empty-state .big{font-size:20px;margin:0}
+.empty-state p{margin:8px 0 0;font-size:14px;color:var(--dim)}
+.btn-solid{margin-top:20px;border-radius:999px;background:var(--accent);color:var(--on-accent);padding:6px 20px;font-size:14px;font-weight:600}
+
+/* summary */
+.sum-cards{margin-top:28px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px;text-align:center}
+@media(min-width:768px){.sum-cards{margin-top:40px;gap:24px}}
+.sum-cards>div{border-radius:12px;border:1px solid var(--border);background:var(--surface);padding:16px 8px}
+@media(min-width:768px){.sum-cards>div{padding:32px 8px}}
+.sum-cards b{font-size:40px;line-height:1.1}
+@media(min-width:768px){.sum-cards b{font-size:60px}}
+.sum-cards span{display:block;margin-top:4px;font-size:12px;color:var(--dim)}
+.sum-line{margin-top:16px;text-align:center;font-size:14px;color:var(--dim)}
+.sum-h{margin:32px 0 0;font-size:16px;font-weight:700}
+@media(min-width:768px){.sum-h{margin-top:48px;font-size:20px}}
+.months{margin-top:12px;display:flex;align-items:flex-end;gap:6px}
+.month{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px}
+.month .cnt{font-size:10px;color:var(--dim);min-height:13px}
+.month .bar{height:112px;width:100%;max-width:28px;display:flex;flex-direction:column-reverse;overflow:hidden;
+  border-radius:3px 3px 0 0;background:var(--surface)}
+@media(min-width:768px){.month .bar{height:192px;max-width:56px}}
+.month .lab{font-size:10px;color:var(--dim)}
+.legend{margin-top:8px;display:flex;gap:16px;font-size:12px;color:var(--dim)}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.rated{list-style:none;margin:8px 0 0;padding:0;font-size:14px}
+.rated li{display:flex;justify-content:space-between;gap:12px;padding:3px 0}
+.rated .st{color:var(--ochre)}
+
+/* want */
+.want-book{flex:1;min-height:0;display:flex;flex-direction:column;margin-top:16px;margin-bottom:12px;
+  border-radius:6px 16px 16px 6px;border:1px solid var(--paper-edge);background:var(--paper);
+  box-shadow:0 18px 40px var(--shadow);padding:28px 24px 28px 36px;position:relative;overflow:hidden}
+@media(min-width:640px){.want-book{padding:28px 40px 28px 48px}}
+@media(min-width:768px){.want-book{padding:40px 56px 40px 64px}}
+@media(min-width:1024px){.want-book{padding:40px 80px 40px 96px}}
+.want-book::before{content:"";position:absolute;top:0;bottom:0;left:0;width:20px;pointer-events:none;
+  background:linear-gradient(to right,rgba(0,0,0,.15),rgba(0,0,0,.05) 55%,transparent)}
+.want-scroll{flex:1;min-height:0}
+.want-list{list-style:none;margin:24px 0 0;padding:0;display:grid;gap:20px 40px}
+@media(min-width:768px){.want-list{grid-template-columns:repeat(2,1fr);margin-top:32px}}
+@media(min-width:1280px){.want-list{grid-template-columns:repeat(3,1fr)}}
+.want-list li{display:flex;align-items:center;gap:16px}
+.want-list .thumb{width:56px;flex:none}
+@media(min-width:768px){.want-list .thumb{width:80px}}
+.want-list .info{flex:1;min-width:0}
+.want-list .info .t{margin:0;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.want-list .info .m{margin:2px 0 0;font-size:12px;color:var(--dim)}
+.want-list .acts{flex:none;display:flex;flex-direction:column;gap:6px}
+.want-list .acts button{border-radius:999px;padding:4px 14px;font-size:14px}
+.want-list .done-btn{background:var(--accent);color:var(--on-accent);font-weight:600}
+.want-list .edit-btn{border:1px solid var(--border);color:var(--dim)}
+
+/* ---- sheets ---- */
+.overlay{position:fixed;inset:0;z-index:40;display:flex;align-items:flex-end;justify-content:center;
+  background:rgba(0,0,0,.45);overscroll-behavior:none}
+@media(min-width:640px){.overlay{align-items:center}}
+.overlay .scrim{position:absolute;inset:0;width:100%;height:100%;cursor:default}
+.sheet{position:relative;display:flex;flex-direction:column;width:100%;max-height:94dvh;overflow:hidden;
+  border-radius:24px 24px 0 0;background:var(--paper);color:var(--text);box-shadow:0 20px 50px rgba(0,0,0,.3);
+  padding:20px 24px max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+@media(min-width:640px){.sheet{margin:0 24px;max-width:576px;border-radius:24px}}
+@media(min-width:768px){.sheet{padding-left:32px;padding-right:32px}}
+@media(min-width:1024px){.sheet{max-width:672px}}
+.sheet-head{flex:none;display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+.sheet-head h2{margin:0;font-size:20px;font-weight:700}
+.sheet-head button{border-radius:999px;border:1px solid var(--border);padding:4px 12px;font-size:14px;color:var(--dim)}
+.sheet-body{flex:1 1 auto;min-height:0;margin:0 -4px;padding:0 4px}
+.sheet-foot{flex:none;border-top:1px solid var(--border);padding:12px 0 16px}
+.field{margin-bottom:16px}
+.field label,.field .lab{display:block;margin-bottom:6px;font-size:14px;color:var(--dim)}
+.input{width:100%;border-radius:8px;border:1px solid var(--border);background:var(--surface);
+  padding:10px 12px;font-size:16px;color:var(--text);outline:none;min-height:44px}
+.input:focus{border-color:var(--accent)}
+textarea.input{resize:none}
+.seg{display:flex;gap:8px}
+.seg button{flex:1;border-radius:999px;border:1px solid var(--border);color:var(--dim);padding:6px 12px;font-size:14px}
+.seg button[aria-checked="true"]{border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:420px){.two-col{grid-template-columns:1fr}}
+.stars{display:flex;gap:4px;align-items:center}
+.stars button{padding:0 4px;font-size:26px;line-height:1;color:var(--border);min-width:36px}
+.stars button.on{color:var(--ochre)}
+.stars span{margin-left:4px;font-size:12px;color:var(--dim)}
+.form-error{font-size:14px;color:var(--danger);margin:0 0 12px}
+.btn-save{width:100%;border-radius:999px;background:var(--accent);color:var(--on-accent);
+  padding:12px;font-size:16px;font-weight:600;min-height:48px}
+.btn-delete{width:100%;padding:6px;font-size:14px;color:var(--danger);margin-top:8px}
+.confirm-row{display:flex;gap:8px;margin-top:8px}
+.confirm-row button{flex:1;border-radius:999px;padding:10px;font-size:14px}
+.confirm-row .yes{background:var(--danger);color:#fff;font-weight:600}
+.confirm-row .no{border:1px solid var(--border);color:var(--dim)}
+.edit-head{display:flex;align-items:center;gap:16px;margin-bottom:16px}
+.edit-head .thumb{width:64px;flex:none}
+.edit-head p{margin:0;font-size:14px;color:var(--dim)}
+.edit-head .t{font-size:18px;font-weight:700;color:var(--text)}
+
+/* install / data sheet */
+.status-rows{border:1px solid var(--border);border-radius:12px;background:var(--surface);padding:4px 16px;margin-bottom:16px}
+.status-rows>div{display:flex;justify-content:space-between;gap:16px;padding:10px 0;font-size:14px}
+.status-rows>div+div{border-top:1px solid var(--border)}
+.status-rows dt{color:var(--dim);flex:none}
+.status-rows dd{margin:0;text-align:right;font-weight:600}
+.steps{margin:0 0 16px;padding-left:22px;font-size:15px;line-height:1.9}
+.steps b{color:var(--accent)}
+.sheet h3{margin:20px 0 8px;font-size:16px}
+.sheet .note{font-size:13px;color:var(--dim);line-height:1.7;margin:0 0 12px}
+.data-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.data-btns button{border-radius:999px;border:1px solid var(--border);background:var(--surface);
+  padding:8px 12px;font-size:14px;min-height:44px}
+.data-btns button.danger{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 45%,var(--border))}
+.data-btns button.wide{grid-column:1/-1;background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-weight:600}
+
+#toast{position:fixed;left:50%;bottom:calc(24px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  transform:translate(-50%,16px);z-index:60;background:var(--text);color:var(--bg);
+  padding:10px 18px;border-radius:999px;font-size:14px;opacity:0;pointer-events:none;
+  transition:opacity .25s,transform .25s;max-width:88vw;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<div id="app">
+  <main>
+    <div class="topbar">
+      <div class="tabs" role="tablist" aria-label="视图切换" id="tabs"></div>
+      <div class="year-pills" id="year-pills" aria-label="选择年份" hidden></div>
+      <div class="top-actions">
+        <button type="button" class="btn-install" id="btn-install" aria-label="安装到主屏幕与本地数据">
+          <span class="dot" aria-hidden="true"></span>安装
+        </button>
+        <button type="button" class="btn-add" id="btn-add">＋ 记一笔</button>
+      </div>
+    </div>
+    <div id="view" class="view"></div>
+  </main>
+</div>
+<div id="sheet-root"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+"use strict";
+/* ============ data: localStorage only, works offline ============ */
+var STORE_KEY = "yingyin-pwa-v1";
+var DATA_VERSION = 2; /* v2: 真实记录替换示例，旧数据强制重种子一次 */
+var CATEGORIES = [
+  { key: "book", label: "书", unit: "本", color: "#2e7d5b" },
+  { key: "movie", label: "电影", unit: "部", color: "#c07a3a" },
+  { key: "tv", label: "电视剧", unit: "部", color: "#5b7fa6" }
+];
+function catOf(k) { for (var i = 0; i < CATEGORIES.length; i++) if (CATEGORIES[i].key === k) return CATEGORIES[i]; return CATEGORIES[0]; }
+function uid() { return "i" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+function hueOf(title) { var h = 0; for (var i = 0; i < title.length; i++) h = (h * 31 + title.charCodeAt(i)) % 360; return h; }
+
+function seedItems() {
+  /* Grace 的全部真实记录（2022–2026 已完成 164 条 + 想看 8 条），
+     首次打开或从示例版迁移时写入 localStorage，之后以本地修改为准。
+     格式：[年份, 类别, 标题, 作者, 看完日期, 封面key, 原始id] */
+  var done = [
+    [2026,"movie","雨人","","2026-01-01","yu-ren",5],
+    [2026,"book","我的前半生","亦舒","2026-01-27","wo-de-qian-ban-sheng",1],
+    [2026,"tv","俗女养成记","","2026-02-07","su-nu-yang-cheng-ji",14],
+    [2026,"tv","再造淑女","","2026-03-16","zai-zao-shu-nu",15],
+    [2026,"book","绿山墙的安妮","","2026-04-06","lv-shan-qiang-de-an-ni",2],
+    [2026,"book","小王子","","2026-04-08","xiao-wang-zi",3],
+    [2026,"movie","给阿嬷的情书","","2026-05-22","gei-a-ma-de-qing-shu",6],
+    [2026,"tv","Off Campus","","2026-07-01","off-campus",16],
+    [2026,"movie","八仙","","2026-07-26","ba-xian",7],
+    [2026,"movie","蜘蛛侠3","","2026-07-28","zhi-zhu-xia-3",8],
+    [2026,"movie","蜘蛛侠4","","2026-07-29","zhi-zhu-xia-4",9],
+    [2026,"book","宿命","东野圭吾","2026-07-31","su-ming",4],
+    [2026,"movie","美丽心灵","","2026-08-27","mei-li-xin-ling",10],
+    [2026,"movie","奥德赛","","2026-09-05","ao-de-sai",11],
+    [2026,"tv","摩登家庭","","2026-09-30","mo-deng-jia-ting",17],
+    [2026,"movie","上帝也疯狂","","2026-11-26","shang-di-ye-feng-kuang",12],
+    [2026,"movie","心灵奇旅","","2026-11-30","xin-ling-qi-lv",13],
+    [2025,"movie","神女","","2025-01-24","h2025-003",21],
+    [2025,"movie","控方证人","","2025-01-24","h2025-004",22],
+    [2025,"movie","十二怒汉","","2025-01-24","h2025-005",23],
+    [2025,"movie","生之欲","","2025-01-24","h2025-006",24],
+    [2025,"movie","里斯本丸沉没","","2025-01-24","h2025-007",25],
+    [2025,"movie","你想活出怎样的人生","","2025-01-24","h2025-008",26],
+    [2025,"movie","抓娃娃","","2025-01-26","h2025-009",27],
+    [2025,"movie","驯龙高手","","2025-03-07","h2025-010",28],
+    [2025,"tv","甄嬛传","","2025-03-07","h2025-142",160],
+    [2025,"movie","一九四二","","2025-03-08","h2025-011",29],
+    [2025,"tv","老友记","","2025-03-11","h2025-039",57],
+    [2025,"book","且听风吟","","2025-03-17","h2025-000",18],
+    [2025,"movie","死亡诗社","","2025-03-22","h2025-012",30],
+    [2025,"movie","新扎师妹1","","2025-03-26","h2025-013",31],
+    [2025,"movie","新扎师妹2","","2025-03-26","h2025-014",32],
+    [2025,"movie","好东西","","2025-03-26","h2025-015",33],
+    [2025,"movie","满城风雨","","2025-03-26","h2025-016",34],
+    [2025,"movie","金枝玉叶","","2025-03-28","h2025-017",35],
+    [2025,"tv","绝命毒师","","2025-04-07","h2025-040",58],
+    [2025,"movie","坏孩子的天空","","2025-05-19","h2025-018",36],
+    [2025,"book","吹牛大王历险记","","2025-05-26","h2025-001",19],
+    [2025,"movie","无间道1","","2025-05-30","h2025-019",37],
+    [2025,"movie","无间道2","","2025-05-30","h2025-020",38],
+    [2025,"movie","无间道3","","2025-05-31","h2025-021",39],
+    [2025,"movie","太后吉祥","","2025-07-23","h2025-022",40],
+    [2025,"movie","罗小黑战记","","2025-08-06","h2025-023",41],
+    [2025,"movie","南京照相馆","","2025-08-09","h2025-024",42],
+    [2025,"tv","贴身保镖","","2025-08-29","h2025-041",59],
+    [2025,"movie","哪吒之魔童闹海","","2025-08-31","h2025-025",43],
+    [2025,"movie","续命之徒","","2025-09-04","h2025-026",44],
+    [2025,"movie","孟买酒店","","2025-09-05","h2025-027",45],
+    [2025,"movie","少林足球","","2025-09-06","h2025-028",46],
+    [2025,"movie","整蛊专家","","2025-09-13","h2025-029",47],
+    [2025,"tv","豺狼的日子","","2025-09-19","h2025-143",161],
+    [2025,"movie","审死官","","2025-10-19","h2025-030",48],
+    [2025,"movie","家有喜事","","2025-10-25","h2025-031",49],
+    [2025,"tv","潜伏","","2025-10-25","h2025-042",60],
+    [2025,"movie","无人区","","2025-11-04","h2025-032",50],
+    [2025,"movie","疯狂的石头","","2025-11-07","h2025-033",51],
+    [2025,"movie","蒂芙尼的早餐","","2025-11-28","h2025-034",52],
+    [2025,"movie","阳光灿烂的日子","","2025-12-06","h2025-035",53],
+    [2025,"movie","憨豆先生大灾难","","2025-12-12","h2025-036",54],
+    [2025,"movie","Eat Pray Love","","2025-12-24","h2025-037",55],
+    [2025,"tv","悠长假期","","2025-12-29","h2025-043",61],
+    [2025,"book","苹果树上的外婆","","2025-12-30","h2025-002",20],
+    [2025,"movie","本杰明·巴顿奇事","","2025-12-30","h2025-038",56],
+    [2024,"movie","年会不能停","","2024-01-04","h2024-052",70],
+    [2024,"tv","小谢尔顿S1-S6","","2024-03-05","h2024-061",79],
+    [2024,"book","一个陌生女人的来信","茨威格","2024-03-08","h2024-044",62],
+    [2024,"movie","一个陌生女人的来信","","2024-03-12","h2024-053",71],
+    [2024,"book","庆祝无意义","米兰·昆德拉","2024-04-04","h2024-045",63],
+    [2024,"book","北欧神话与传说","","2024-04-06","h2024-046",64],
+    [2024,"book","女生日记","杨红樱","2024-04-08","h2024-047",65],
+    [2024,"tv","One-Punch Man","","2024-04-12","h2024-062",80],
+    [2024,"book","笑忘录","米兰·昆德拉","2024-04-18","h2024-048",66],
+    [2024,"book","青铜葵花","曹文轩","2024-04-22","h2024-049",67],
+    [2024,"movie","早安","","2024-04-25","h2024-054",72],
+    [2024,"movie","诺丁山","","2024-04-25","h2024-055",73],
+    [2024,"movie","许愿树","","2024-04-25","h2024-056",74],
+    [2024,"tv","生活大爆炸S1-S8","","2024-04-25","h2024-063",81],
+    [2024,"tv","我的天才女友S3","","2024-04-26","h2024-065",83],
+    [2024,"movie","油炸绿番茄","","2024-05-02","h2024-144",162],
+    [2024,"book","被遗弃的日子","埃莱娜·费兰特","2024-05-05","h2024-051",69],
+    [2024,"movie","流放岁月","","2024-05-06",null,75],
+    [2024,"movie","维和防暴队","","2024-05-06","h2024-058",76],
+    [2024,"tv","生活大爆炸S9-S12","","2024-05-25","h2024-064",82],
+    [2024,"movie","幸福终点站","","2024-06-03","h2024-059",77],
+    [2024,"movie","热带雨","","2024-08-02","h2024-060",78],
+    [2024,"book","一坛猪油","迟子建",null,"h2024-050",68],
+    [2023,"book","安妮日记","安妮·弗兰克","2023-05-01","h2023-067",85],
+    [2023,"movie","安妮日记","","2023-05-01","h2023-091",109],
+    [2023,"movie","奥本海默","","2023-09-26","h2023-092",110],
+    [2023,"book","我爱罗秘传","岸本齐史","2023-09-28","h2023-071",89],
+    [2023,"book","身份","米兰·昆德拉","2023-09-30","h2023-072",90],
+    [2023,"movie","布拉格之恋","","2023-10-01","h2023-093",111],
+    [2023,"movie","红猪","","2023-11-28","h2023-094",112],
+    [2023,"movie","涉过愤怒的海","","2023-12-04","h2023-095",113],
+    [2023,"book","可笑的爱","米兰·昆德拉","2023-12-07","h2023-074",92],
+    [2023,"book","少年维特的烦恼","歌德","2023-12-11","h2023-075",93],
+    [2023,"tv","星蝶公主全集","","2023-12-24","h2023-102",120],
+    [2023,"movie","让子弹飞","","2023-12-31","h2023-096",114],
+    [2023,"book","秒速五厘米","新海诚",null,"h2023-066",84],
+    [2023,"book","古早的味道","",null,"h2023-068",86],
+    [2023,"book","她和她的猫","新海诚",null,"h2023-069",87],
+    [2023,"book","广岛之恋","玛格丽特·杜拉斯",null,"h2023-070",88],
+    [2023,"book","玩笑","米兰·昆德拉",null,"h2023-073",91],
+    [2023,"movie","我不是药神","",null,"h2023-076",94],
+    [2023,"movie","熊出没之熊芯归来","",null,"h2023-077",95],
+    [2023,"movie","无名","",null,"h2023-078",96],
+    [2023,"movie","铃芽之旅","新海诚",null,"h2023-079",97],
+    [2023,"movie","蓝色大门","",null,"h2023-080",98],
+    [2023,"movie","穿越时空的少女","细田守",null,"h2023-081",99],
+    [2023,"movie","夏日大作战","细田守",null,"h2023-082",100],
+    [2023,"movie","狼的孩子的雨和雪","细田守",null,"h2023-083",101],
+    [2023,"movie","秒速五厘米","新海诚",null,"h2023-084",102],
+    [2023,"movie","长空之王","",null,"h2023-085",103],
+    [2023,"movie","浪潮","",null,"h2023-086",104],
+    [2023,"movie","热烈","",null,"h2023-087",105],
+    [2023,"movie","蜘蛛侠1","",null,"h2023-088",106],
+    [2023,"movie","关于我和鬼变成家人这件事","",null,"h2023-089",107],
+    [2023,"movie","星条红与皇室蓝","",null,"h2023-090",108],
+    [2023,"tv","俗女养成记","",null,"h2023-097",115],
+    [2023,"tv","强风吹拂","",null,"h2023-098",116],
+    [2023,"tv","她和她的猫","新海诚",null,"h2023-099",117],
+    [2023,"tv","大头儿子和小头爸爸","",null,"h2023-100",118],
+    [2023,"tv","老友记第一季","",null,"h2023-101",119],
+    [2023,"movie","深海浩劫","",null,"h2023-156",174],
+    [2022,"movie","雄狮少年","","2022-01-01","h2022-113",131],
+    [2022,"movie","简爱1998","","2022-01-14","h2022-114",132],
+    [2022,"tv","鬼灭之刃之无限列车","","2022-01-16","h2022-139",157],
+    [2022,"tv","兴奋","","2022-01-16",null,173],
+    [2022,"book","窗边的小豆豆","黑柳彻子","2022-01-17","h2022-104",122],
+    [2022,"movie","头文字D","","2022-01-22","h2022-115",133],
+    [2022,"movie","怒火重案","","2022-01-23","h2022-116",134],
+    [2022,"movie","尖峰时刻","","2022-01-23","h2022-117",135],
+    [2022,"movie","哈利·波特1","","2022-01-25","h2022-118",136],
+    [2022,"movie","哈利·波特2","","2022-01-27","h2022-119",137],
+    [2022,"movie","哈利·波特3","","2022-01-27","h2022-120",138],
+    [2022,"movie","哈利·波特4","","2022-01-28","h2022-121",139],
+    [2022,"movie","哈利·波特5","","2022-01-31","h2022-122",140],
+    [2022,"movie","海蒂和爷爷","","2022-02-06","h2022-123",141],
+    [2022,"tv","一闪一闪亮星星","","2022-02-11","h2022-140",158],
+    [2022,"movie","熊出没之重返地球","","2022-02-12","h2022-124",142],
+    [2022,"movie","哈利·波特6","","2022-02-14","h2022-125",143],
+    [2022,"movie","哈利·波特7","","2022-02-14","h2022-126",144],
+    [2022,"movie","宝莲灯","","2022-03-24","h2022-127",145],
+    [2022,"movie","月球陨落","","2022-03-26","h2022-128",146],
+    [2022,"book","月牙儿","老舍","2022-03-28","h2022-105",123],
+    [2022,"book","偷影子的人","马克·李维","2022-04-05","h2022-106",124],
+    [2022,"book","嫌疑人X的献身","东野圭吾","2022-04-25","h2022-107",125],
+    [2022,"movie","我是真的讨厌异地恋","","2022-04-30","h2022-129",147],
+    [2022,"movie","坏孩子的天空","","2022-05-22","h2022-130",148],
+    [2022,"movie","唐顿庄园2","","2022-05-29","h2022-131",149],
+    [2022,"movie","茜茜公主1","","2022-06-18","h2022-132",150],
+    [2022,"movie","茜茜公主2","","2022-06-20","h2022-133",151],
+    [2022,"book","小狐狸","","2022-07-16","h2022-110",128],
+    [2022,"movie","独行月球","","2022-08-07","h2022-134",152],
+    [2022,"movie","我左眼见到鬼","","2022-10-01","h2022-135",153],
+    [2022,"tv","怪奇物语第一季","","2022-10-19","h2022-141",159],
+    [2022,"movie","布达佩斯大饭店","","2022-11-21","h2022-136",154],
+    [2022,"book","面纱","毛姆","2022-11-24","h2022-108",126],
+    [2022,"movie","面纱","","2022-11-24","h2022-137",155],
+    [2022,"book","沉默的羔羊","托马斯·哈里斯","2022-11-29","h2022-109",127],
+    [2022,"movie","沉默的羔羊","","2022-11-29","h2022-138",156],
+    [2022,"book","局外人","加缪","2022-12-27","h2022-103",121],
+    [2022,"movie","五个扑水少年","","2022-12-29","h2022-111",129],
+    [2022,"movie","菊次郎的夏天","","2022-12-29","h2022-112",130]
+  ];
+  var want = [
+    ["tv","终极名单","","hwant-149",165],
+    ["tv","国土安全","","hwant-150",166],
+    ["tv","浪人","",null,167],
+    ["tv","想见你","","hwant-152",168],
+    ["tv","不一样的天空","","hwant-153",169],
+    ["tv","蓝球日记","",null,170],
+    ["tv","坏孩子日记","",null,171],
+    ["movie","心之全蚀","","hwant-156",172]
+  ];
+  var items = done.map(function (r) {
+    return { id: "g" + r[6], title: r[2], category: r[1], status: "done",
+      author: r[3], finishedOn: r[4], year: r[0], rating: null, note: "",
+      hue: hueOf(r[2]), cover: r[5] };
+  });
+  want.forEach(function (r) {
+    items.push({ id: "g" + r[4], title: r[1], category: r[0], status: "want",
+      author: r[2], finishedOn: null, year: null, rating: null, note: "",
+      hue: hueOf(r[1]), cover: r[3] });
+  });
+  return items;
+}
+function sanitize(raw) {
+  if (!raw || typeof raw.title !== "string" || !raw.title.trim()) return null;
+  var cat = ["book", "movie", "tv"].indexOf(raw.category) >= 0 ? raw.category : "book";
+  var status = raw.status === "want" ? "want" : "done";
+  var finishedOn = (typeof raw.finishedOn === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.finishedOn)) ? raw.finishedOn : null;
+  return {
+    id: typeof raw.id === "string" && raw.id ? raw.id : uid(),
+    title: raw.title.trim().slice(0, 120), category: cat, status: status,
+    author: typeof raw.author === "string" ? raw.author.slice(0, 80) : "",
+    finishedOn: status === "done" ? finishedOn : null,
+    year: status === "done" ? (finishedOn ? Number(finishedOn.slice(0, 4)) : (Number(raw.year) || null)) : null,
+    rating: raw.rating >= 1 && raw.rating <= 5 ? Math.round(raw.rating) : null,
+    note: typeof raw.note === "string" ? raw.note.slice(0, 500) : "",
+    hue: typeof raw.hue === "number" ? raw.hue : hueOf(raw.title),
+    cover: (typeof raw.cover === "string" && /^[a-z0-9-]+$/.test(raw.cover)) ? raw.cover : null
+  };
+}
+function loadItems() {
+  try {
+    var raw = localStorage.getItem(STORE_KEY);
+    var parsed = raw === null ? null : JSON.parse(raw);
+    var arr = !parsed ? [] : (Array.isArray(parsed) ? parsed : (parsed.items || []));
+    var version = parsed && !Array.isArray(parsed) ? (parsed.v || 1) : 1;
+    var hasSamples = arr.some(function (i) { return i && i.sample === true; });
+    if (raw === null || version < DATA_VERSION || hasSamples) {
+      var seeded = seedItems();
+      localStorage.setItem(STORE_KEY, JSON.stringify({ v: DATA_VERSION, items: seeded }));
+      return seeded;
+    }
+    return arr.map(sanitize).filter(Boolean);
+  } catch (e) { return seedItems(); }
+}
+function persist() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify({ v: DATA_VERSION, items: state.items })); }
+  catch (e) { toast("本地存储写不进去，记录可能没保存上"); }
+}
+
+/* ============ state ============ */
+var state = {
+  items: loadItems(),
+  mode: "archive", yearChoice: null, pageIdx: 0, flip: "next",
+  sheet: null, shelfActive: 1, shelfDims: null
+};
+function doneItems() { return state.items.filter(function (i) { return i.status === "done"; }); }
+function wantItems() { return state.items.filter(function (i) { return i.status === "want"; }); }
+function itemYear(i) { return i.year || (i.finishedOn ? Number(i.finishedOn.slice(0, 4)) : null); }
+function yearsList() {
+  var set = {}; set[new Date().getFullYear()] = true;
+  doneItems().forEach(function (i) { var y = itemYear(i); if (y) set[y] = true; });
+  return Object.keys(set).map(Number).sort(function (a, b) { return b - a; });
+}
+function currentYear() {
+  var ys = yearsList();
+  return (state.yearChoice && ys.indexOf(state.yearChoice) >= 0) ? state.yearChoice : ys[0];
+}
+function yearItems(y) {
+  return doneItems().filter(function (i) { return itemYear(i) === y; })
+    .sort(function (a, b) { return String(a.finishedOn || "9999").localeCompare(String(b.finishedOn || "9999")); });
+}
+function fmtDate(iso) { if (!iso) return ""; var p = iso.split("-"); return Number(p[1]) + "月" + Number(p[2]) + "日"; }
+function todayIso() {
+  var n = new Date(), pad = function (x) { return String(x).padStart(2, "0"); };
+  return n.getFullYear() + "-" + pad(n.getMonth() + 1) + "-" + pad(n.getDate());
+}
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  });
+}
+var toastTimer = null;
+function toast(msg) {
+  var el = document.getElementById("toast");
+  el.textContent = msg; el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { el.classList.remove("show"); }, 2600);
+}
+
+/* ============ covers (typographic, no image files needed offline) ============ */
+function coverBg(item) {
+  var h = typeof item.hue === "number" ? item.hue : hueOf(item.title);
+  return "background:linear-gradient(155deg,hsl(" + h + ",42%,30%),hsl(" + ((h + 34) % 360) + ",48%,52%))";
+}
+function coverHTML(item, cls) {
+  var cat = catOf(item.category);
+  return '<span class="cover ' + (cls || "") + '" style="' + coverBg(item) + '" role="img" aria-label="《' + esc(item.title) + '》封面">'
+    + '<span class="cat">' + cat.label + "</span>"
+    + '<span class="ttl serif">' + esc(item.title) + "</span>"
+    + '<span class="auth">' + esc(item.author || "") + "</span>"
+    + (item.cover ? '<img class="cover-img" src="assets/covers/' + item.cover + '.jpg" alt="" loading="lazy" onerror="this.remove()">' : "")
+    + "</span>";
+}
+function badgeHTML(total, size) {
+  var uid2 = "b" + Math.random().toString(36).slice(2, 8);
+  return '<span class="badge" aria-hidden="true" style="top:' + (-size / 2) + "px;width:" + size + "px;height:" + size + 'px">'
+    + '<svg viewBox="0 0 100 100">'
+    + '<circle cx="50" cy="50" r="48" fill="var(--card-foot)"/>'
+    + '<circle cx="50" cy="50" r="47" fill="none" stroke="#b3a05f" stroke-width="1.6"/>'
+    + '<circle cx="50" cy="50" r="40.5" fill="none" stroke="#cbbd84" stroke-width="0.8"/>'
+    + '<defs><path id="' + uid2 + 't" d="M 14,50 A 36,36 0 0 1 86,50" fill="none"/>'
+    + '<path id="' + uid2 + 'b" d="M 16,50 A 34,34 0 0 0 84,50" fill="none"/></defs>'
+    + '<text font-size="11.5" letter-spacing="3.5" fill="#8a7a3a" font-weight="600"><textPath href="#' + uid2 + 't" startOffset="50%" text-anchor="middle">书影音档案</textPath></text>'
+    + '<text font-size="7.5" letter-spacing="2.2" fill="#8a7a3a"><textPath href="#' + uid2 + 'b" startOffset="50%" text-anchor="middle">存档 ARCHIVED</textPath></text>'
+    + '<text x="50" y="62" text-anchor="middle" font-size="30" font-weight="700" fill="#6f6128">' + total + "</text>"
+    + "</svg></span>";
+}
+
+/* ============ archive shelf ============ */
+function pileLayers(items, dims, grey) {
+  var html = "";
+  var depths = grey ? [9, 8, 7, 6, 5, 4, 3, 2, 1]
+    : items.map(function (_, i) { return items.length - i; });
+  depths.forEach(function (depth, idx) {
+    var inset = depth * dims.cardW * 0.008;
+    var bg;
+    if (grey) bg = "background:linear-gradient(to bottom,#c6c6c6,#ababab)";
+    else bg = coverBg(items[idx]);
+    var cover = (!grey && items[idx] && items[idx].cover)
+      ? '<img src="assets/covers/' + items[idx].cover + '.jpg" alt="" loading="lazy" onerror="this.remove()">' : "";
+    html += '<span class="pile-layer" aria-hidden="true" style="top:' + (dims.stackTop - depth * dims.layerStep)
+      + "px;left:" + inset + "px;right:" + inset + "px;height:" + dims.coverH + "px;border-radius:"
+      + Math.round(dims.cardW * 0.05) + "px;" + bg + '">' + cover
+      + '<span class="shade" style="height:' + (dims.layerStep + 2) + 'px"></span></span>';
+  });
+  return html;
+}
+function archiveCardHTML(y, items, dims) {
+  var dated = items.filter(function (i) { return i.finishedOn; });
+  var front = dated[dated.length - 1] || items[items.length - 1];
+  var behind = items.filter(function (i) { return !front || i.id !== front.id; }).slice(-9);
+  var counts = CATEGORIES.map(function (c) {
+    return { label: c.label, unit: c.unit, n: items.filter(function (i) { return i.category === c.key; }).length };
+  }).filter(function (c) { return c.n > 0; });
+  var radius = Math.round(dims.cardW * 0.07), badge = Math.round(dims.cardW * 0.4);
+  var frontHTML;
+  if (front) {
+    frontHTML = '<span class="front-cover" style="height:' + dims.coverH + "px;" + coverBg(front) + '">'
+      + (front.cover ? '<img src="assets/covers/' + front.cover + '.jpg" alt="" onerror="this.remove()">' : "")
+      + '<span class="cat">' + catOf(front.category).label + "</span>"
+      + '<span class="ttl serif">' + esc(front.title) + "</span>"
+      + (front.author ? '<span class="auth">' + esc(front.author) + "</span>" : "") + "</span>";
+  } else {
+    frontHTML = '<span class="front-cover empty serif" style="height:' + dims.coverH + 'px">这一年还没有记录</span>';
+  }
+  return '<div class="pile">' + pileLayers(behind, dims, false)
+    + '<button type="button" class="archive-card" data-action="open-year" data-year="' + y + '" style="top:' + dims.stackTop
+    + 'px" aria-label="' + y + " 年档案，共 " + items.length + ' 条，点开翻书册">'
+    + '<span class="cardbody" style="border-radius:' + radius + 'px">' + frontHTML
+    + '<span class="card-foot" style="height:' + dims.bottomH + "px;padding-top:" + (badge / 2 + 8) + 'px">'
+    + badgeHTML(items.length, badge)
+    + '<span class="yr">' + y + "</span>"
+    + '<span class="counts">' + (counts.length
+        ? counts.map(function (c) { return c.label + " " + c.n + c.unit; }).join(" · ")
+        : "还没有记录") + "</span>"
+    + "</span></span></button></div>";
+}
+function futureCardHTML(y, dims) {
+  var radius = Math.round(dims.cardW * 0.07), badge = Math.round(dims.cardW * 0.4);
+  return '<div class="pile" aria-label="' + y + ' 年尚未开启">' + pileLayers([], dims, true)
+    + '<div class="archive-card" style="top:' + dims.stackTop + 'px"><span class="cardbody" style="border-radius:' + radius + 'px">'
+    + '<span class="front-cover future" style="height:' + dims.coverH + 'px">— 尚未开启 —</span>'
+    + '<span class="card-foot" style="height:' + dims.bottomH + "px;padding-top:" + (badge / 2 + 8) + 'px">'
+    + badgeHTML(0, badge)
+    + '<span class="yr dim">' + y + "</span>"
+    + "</span></span></div></div>";
+}
+function shelfDims(stageW, stageH) {
+  var widthBased = stageW < 640 ? stageW * 0.72
+    : stageW < 900 ? stageW * 0.46
+    : stageW < 1280 ? stageW * 0.335
+    : Math.min(430, stageW * 0.27);
+  var availH = Math.max(120, stageH - 36);
+  var heightCap = availH >= 262 ? availH / 1.94 : (availH - 63) / 1.47;
+  var cardW = Math.max(72, Math.round(Math.min(widthBased, heightCap)));
+  var gap = Math.round(Math.max(16, Math.min(30, stageW * 0.025)));
+  var layerStep = Math.max(7, Math.round(cardW * 0.052));
+  return {
+    cardW: cardW, gap: gap, layerStep: layerStep, stackTop: layerStep * 9,
+    coverH: Math.round(cardW * 0.95), bottomH: Math.round(cardW * 0.52),
+    sidePad: Math.max(16, Math.round((stageW - cardW) / 2))
+  };
+}
+function renderArchive() {
+  var done = doneItems(), want = wantItems();
+  var screen = done.filter(function (i) { return i.category !== "book"; }).length;
+  var books = done.filter(function (i) { return i.category === "book"; }).length;
+  var ys = yearsList(), future = ys[0] + 1;
+  var dims = state.shelfDims || shelfDims(Math.min(window.innerWidth, 1200), Math.max(320, window.innerHeight - 260));
+  state.shelfDims = dims;
+  var cards = '<div class="shelf-slot">' + futureCardHTML(future, dims) + "</div>"
+    + ys.map(function (y) { return '<div class="shelf-slot">' + archiveCardHTML(y, yearItems(y), dims) + "</div>"; }).join("");
+  var dots = "";
+  for (var i = 0; i <= ys.length; i++) {
+    dots += '<button type="button" data-action="shelf-dot" data-idx="' + i + '" aria-label="'
+      + (i === 0 ? "滑到 " + future + " 年，尚未开启" : "滑到 " + ys[i - 1] + " 年档案") + '"'
+      + (i === state.shelfActive ? ' aria-current="true"' : "") + '><i aria-hidden="true"></i></button>';
+  }
+  return '<section class="stats" aria-label="总览统计">'
+    + '<button type="button" data-action="open-cat" data-cats="movie,tv" aria-label="看过影视 ' + screen + ' 部，点开影视章节">'
+    + '<span class="lab">看过影视</span><span class="num"><b style="color:var(--blue)">' + screen + '</b><span aria-hidden="true">›</span></span></button>'
+    + '<button type="button" data-action="open-cat" data-cats="book" aria-label="读过图书 ' + books + ' 本，点开书章节">'
+    + '<span class="lab">读过图书</span><span class="num"><b style="color:var(--green)">' + books + '</b><span aria-hidden="true">›</span></span></button>'
+    + "</section>"
+    + '<div class="shelf-wrap"><div class="shelf" id="shelf" role="group" aria-label="年份档案，左右滑动切换年份">' + cards + "</div>"
+    + '<div class="dots" id="shelf-dots" aria-label="年份位置">' + dots + "</div></div>"
+    + '<p class="hint">左右滑动看其他年份，点卡片翻开这一年</p>';
+}
+function fitShelf(restore) {
+  var shelf = document.getElementById("shelf");
+  if (!shelf) return;
+  var dims = shelfDims(shelf.clientWidth || 390, shelf.clientHeight || 560);
+  var changed = !state.shelfDims || Math.abs(dims.cardW - state.shelfDims.cardW) > 2;
+  state.shelfDims = dims;
+  shelf.style.setProperty("--cardW", dims.cardW + "px");
+  shelf.style.setProperty("--coverH", dims.coverH + "px");
+  shelf.style.setProperty("--bottomH", dims.bottomH + "px");
+  shelf.style.setProperty("--stackTop", dims.stackTop + "px");
+  shelf.style.setProperty("--gap", dims.gap + "px");
+  shelf.style.setProperty("--sidePad", dims.sidePad + "px");
+  if (changed && restore !== false) {
+    /* Card internals were sized in px at render; re-render once with real dims. */
+    render(false);
+    return;
+  }
+  shelf.scrollLeft = state.shelfActive * (dims.cardW + dims.gap);
+}
+
+/* ============ annual book ============ */
+function buildPages(items) {
+  if (!items.length) return [{ kind: "cover", label: "封面" }, { kind: "empty", label: "这一年" }];
+  var list = [{ kind: "cover", label: "封面" }];
+  CATEGORIES.forEach(function (c) {
+    var inCat = items.filter(function (i) { return i.category === c.key; });
+    if (inCat.length) list.push({ kind: "chapter", label: c.label, category: c.key, items: inCat });
+  });
+  list.push({ kind: "summary", label: "小结" });
+  return list;
+}
+function coverPageHTML(y, items) {
+  var counts = CATEGORIES.map(function (c) {
+    return { label: c.label, unit: c.unit, n: items.filter(function (i) { return i.category === c.key; }).length };
+  }).filter(function (c) { return c.n > 0; });
+  var collage = items.slice(0, 5);
+  var html = '<div class="cover-page"><p class="kicker">影 音 读 书 册</p>'
+    + '<h1 class="serif">' + y + '</h1><div class="rule" aria-hidden="true"></div>';
+  if (items.length) {
+    html += '<p class="sum">' + counts.map(function (c) { return c.label + " " + c.n + " " + c.unit; }).join(" · ") + "</p>";
+    if (collage.length) {
+      html += '<div class="collage" aria-hidden="true">' + collage.map(function (item, i) {
+        var mid = (collage.length - 1) / 2;
+        return '<span class="mini" style="transform:rotate(' + ((i - mid) * 4) + "deg) translateY(" + (Math.abs(i - mid) * 5) + 'px)">'
+          + coverHTML(item) + "</span>";
+      }).join("") + "</div>";
+    }
+    html += '<button type="button" class="btn-outline" data-action="page" data-idx="1">翻开这一年 →</button>';
+  } else {
+    html += '<p class="sum">这一年，还没有记录。</p>';
+  }
+  return html + "</div>";
+}
+function chapterHTML(page) {
+  var cat = catOf(page.category);
+  return '<div><header class="chapter-head"><h2 class="serif">' + cat.label + '</h2>'
+    + '<span class="n" style="color:' + cat.color + '">' + page.items.length + " " + cat.unit + '</span>'
+    + '<span class="line" aria-hidden="true"></span></header>'
+    + '<ul class="grid">' + page.items.map(function (item) {
+      return '<li><button type="button" data-action="edit" data-id="' + item.id + '" aria-label="'
+        + esc(item.title) + (item.finishedOn ? "，" + fmtDate(item.finishedOn) + "看完" : "") + '，点开修改">'
+        + coverHTML(item)
+        + '<span class="item-title serif">' + esc(item.title) + "</span>"
+        + (item.author ? '<span class="item-meta">' + esc(item.author) + "</span>" : "")
+        + (item.finishedOn ? '<span class="item-date">' + fmtDate(item.finishedOn) + "</span>" : "")
+        + (item.rating ? '<span class="item-stars" aria-label="' + item.rating + ' 星">' + "★".repeat(item.rating)
+            + '<span class="off">' + "★".repeat(5 - item.rating) + "</span></span>" : "")
+        + (item.note ? '<span class="item-note">' + esc(item.note) + "</span>" : "")
+        + "</button></li>";
+    }).join("") + "</ul></div>";
+}
+function summaryHTML(y, items) {
+  var counts = CATEGORIES.map(function (c) {
+    return { key: c.key, label: c.label, unit: c.unit, color: c.color,
+      n: items.filter(function (i) { return i.category === c.key; }).length };
+  });
+  var months = [];
+  for (var m = 1; m <= 12; m++) {
+    var inMonth = items.filter(function (i) { return i.finishedOn && Number(i.finishedOn.slice(5, 7)) === m; });
+    months.push({ month: m, total: inMonth.length, byCat: CATEGORIES.map(function (c) {
+      return { color: c.color, n: inMonth.filter(function (i) { return i.category === c.key; }).length };
+    }) });
+  }
+  var max = Math.max(1, Math.max.apply(null, months.map(function (x) { return x.total; })));
+  var busiest = months.reduce(function (a, b) { return b.total > a.total ? b : a; }, months[0]);
+  var undated = items.filter(function (i) { return !i.finishedOn; }).length;
+  var rated = items.filter(function (i) { return i.rating; })
+    .sort(function (a, b) { return b.rating - a.rating; }).slice(0, 5);
+  var html = '<div><header class="chapter-head"><h2 class="serif">' + y + ' 小结</h2><span class="line" aria-hidden="true"></span></header>'
+    + '<div class="sum-cards">' + counts.map(function (c) {
+        return '<div><b class="serif" style="color:' + c.color + '">' + c.n + "</b><span>" + c.label + "（" + c.unit + "）</span></div>";
+      }).join("") + "</div>"
+    + '<p class="sum-line">一共 ' + items.length + " 条"
+    + (busiest.total > 0 ? "，" + busiest.month + " 月最热闹，读完看完 " + busiest.total + " 条" : "")
+    + (undated ? "，另有 " + undated + " 条没记日期" : "") + "</p>"
+    + '<h3 class="sum-h serif">按月分布</h3>'
+    + '<div class="months" role="img" aria-label="' + months.map(function (x) { return x.month + "月" + x.total + "条"; }).join("，") + '">'
+    + months.map(function (x) {
+        return '<div class="month"><span class="cnt">' + (x.total || "") + '</span><div class="bar">'
+          + x.byCat.filter(function (c) { return c.n > 0; }).map(function (c) {
+              return '<div style="height:' + (c.n / max * 100) + "%;background:" + c.color + '"></div>';
+            }).join("")
+          + '</div><span class="lab">' + x.month + "月</span></div>";
+      }).join("") + "</div>"
+    + '<div class="legend">' + CATEGORIES.map(function (c) {
+        return '<span><i style="background:' + c.color + '"></i>' + c.label + "</span>";
+      }).join("") + "</div>";
+  if (rated.length) {
+    html += '<h3 class="sum-h serif">打过星的</h3><ul class="rated">' + rated.map(function (i) {
+      return '<li><span class="serif">' + esc(i.title) + '</span><span class="st">' + "★".repeat(i.rating) + "</span></li>";
+    }).join("") + "</ul>";
+  }
+  return html + "</div>";
+}
+function renderBook() {
+  var y = currentYear(), items = yearItems(y), pages = buildPages(items);
+  var page = Math.min(state.pageIdx, pages.length - 1);
+  state.pageIdx = page;
+  var cur = pages[page], inner = "";
+  if (cur.kind === "cover") inner = coverPageHTML(y, items);
+  else if (cur.kind === "chapter") inner = chapterHTML(cur);
+  else if (cur.kind === "summary") inner = summaryHTML(y, items);
+  else inner = '<div class="empty-state"><p class="big serif">' + y + ' 年这一册还是空的</p>'
+    + "<p>读完一本、看完一部，就记一笔，它会自己落到这一年里。</p>"
+    + '<button type="button" class="btn-solid" data-action="add" data-status="done">记第一笔</button></div>';
+  return '<section class="book" id="book" aria-label="' + y + ' 年影音读书册">'
+    + '<div class="book-scroll scroll-area" id="book-scroll"><div class="book-page '
+    + (state.flip === "next" ? "page-next" : "page-prev") + '">' + inner + "</div></div>"
+    + '<p class="page-num">' + (page + 1) + " / " + pages.length + "</p></section>"
+    + '<div class="page-controls">'
+    + '<button type="button" class="nav-btn" data-action="page" data-idx="' + (page - 1) + '" aria-label="上一页"'
+    + (page === 0 ? " disabled" : "") + ">← 上一页</button>"
+    + '<nav class="chapters" aria-label="章节">' + pages.map(function (p, i) {
+        return '<button type="button" data-action="page" data-idx="' + i + '"'
+          + (i === page ? ' aria-current="page"' : "") + ">" + p.label + "</button>";
+      }).join("") + "</nav>"
+    + '<button type="button" class="nav-btn" data-action="page" data-idx="' + (page + 1) + '" aria-label="下一页"'
+    + (page === pages.length - 1 ? " disabled" : "") + ">下一页 →</button></div>"
+    + '<p class="hint">左右滑动也能翻页，点封面可以改记录</p>';
+}
+
+/* ============ want list ============ */
+function renderWant() {
+  var items = wantItems();
+  var body;
+  if (!items.length) {
+    body = '<div class="empty-state"><p class="big serif">想看清单是空的</p>'
+      + "<p>以后想读的书、想看的片子，先记在这里。</p>"
+      + '<button type="button" class="btn-solid" data-action="add" data-status="want">加一条想看</button></div>';
+  } else {
+    body = '<ul class="want-list">' + items.map(function (item) {
+      return '<li><span class="thumb">' + coverHTML(item) + '</span><span class="info">'
+        + '<p class="t serif">' + esc(item.title) + "</p>"
+        + '<p class="m">' + catOf(item.category).label + (item.author ? " · " + esc(item.author) : "")
+        + "</p>"
+        + (item.note ? '<p class="item-note">' + esc(item.note) + "</p>" : "")
+        + '</span><span class="acts">'
+        + '<button type="button" class="done-btn" data-action="mark-done" data-id="' + item.id
+        + '" aria-label="把《' + esc(item.title) + '》标记为看完">看完了</button>'
+        + '<button type="button" class="edit-btn" data-action="edit" data-id="' + item.id
+        + '" aria-label="修改《' + esc(item.title) + '》">修改</button>'
+        + "</span></li>";
+    }).join("") + "</ul>";
+  }
+  return '<section class="want-book" aria-label="想看清单">'
+    + '<header class="chapter-head"><h2 class="serif">想看</h2><span class="n" style="color:var(--dim)">'
+    + items.length + ' 条</span><span class="line" aria-hidden="true"></span></header>'
+    + '<div class="want-scroll scroll-area">' + body + "</div></section>";
+}
+
+/* ============ render root ============ */
+function render(fit) {
+  var want = wantItems().length;
+  var tabs = [["archive", "档案"], ["book", "年度册"], ["want", "想看" + (want ? " " + want : "")]];
+  document.getElementById("tabs").innerHTML = tabs.map(function (t) {
+    return '<button type="button" role="tab" data-action="mode" data-mode="' + t[0] + '" aria-selected="'
+      + (state.mode === t[0]) + '">' + t[1] + "</button>";
+  }).join("");
+  var pills = document.getElementById("year-pills");
+  if (state.mode === "book") {
+    pills.hidden = false;
+    var y = currentYear();
+    pills.innerHTML = yearsList().map(function (yy) {
+      return '<button type="button" data-action="year" data-year="' + yy + '" aria-pressed="' + (yy === y) + '">' + yy + "</button>";
+    }).join("");
+  } else pills.hidden = true;
+
+  var view = document.getElementById("view");
+  view.innerHTML = state.mode === "archive" ? renderArchive()
+    : state.mode === "book" ? renderBook() : renderWant();
+
+  if (state.mode === "archive") {
+    var shelf = document.getElementById("shelf");
+    if (shelf) {
+      shelf.addEventListener("scroll", onShelfScroll, { passive: true });
+      if (fit !== false) requestAnimationFrame(function () { fitShelf(true); });
+      else if (state.shelfDims) {
+        shelf.style.setProperty("--cardW", state.shelfDims.cardW + "px");
+        shelf.style.setProperty("--coverH", state.shelfDims.coverH + "px");
+        shelf.style.setProperty("--bottomH", state.shelfDims.bottomH + "px");
+        shelf.style.setProperty("--stackTop", state.shelfDims.stackTop + "px");
+        shelf.style.setProperty("--gap", state.shelfDims.gap + "px");
+        shelf.style.setProperty("--sidePad", state.shelfDims.sidePad + "px");
+        shelf.scrollLeft = state.shelfActive * (state.shelfDims.cardW + state.shelfDims.gap);
+      }
+    }
+  }
+  if (state.mode === "book") {
+    var book = document.getElementById("book"), touchX = null;
+    book.addEventListener("touchstart", function (e) { touchX = e.touches[0].clientX; }, { passive: true });
+    book.addEventListener("touchend", function (e) {
+      if (touchX === null) return;
+      var dx = e.changedTouches[0].clientX - touchX; touchX = null;
+      if (dx < -55) goPage(state.pageIdx + 1);
+      else if (dx > 55) goPage(state.pageIdx - 1);
+    }, { passive: true });
+  }
+}
+function onShelfScroll() {
+  var shelf = document.getElementById("shelf");
+  if (!shelf || !state.shelfDims) return;
+  var count = yearsList().length + 1;
+  var idx = Math.max(0, Math.min(count - 1,
+    Math.round(shelf.scrollLeft / (state.shelfDims.cardW + state.shelfDims.gap))));
+  if (idx !== state.shelfActive) {
+    state.shelfActive = idx;
+    var dots = document.querySelectorAll("#shelf-dots button");
+    dots.forEach(function (d, i) {
+      if (i === idx) d.setAttribute("aria-current", "true"); else d.removeAttribute("aria-current");
+    });
+  }
+}
+function goPage(idx) {
+  var pages = buildPages(yearItems(currentYear()));
+  var clamped = Math.max(0, Math.min(idx, pages.length - 1));
+  state.flip = clamped >= state.pageIdx ? "next" : "prev";
+  state.pageIdx = clamped;
+  render();
+}
+function openYear(y) {
+  state.yearChoice = y; state.pageIdx = 0; state.flip = "next"; state.mode = "book";
+  render();
+}
+function openCategory(cats) {
+  var y = currentYear(), ys = yearsList();
+  var hasCat = function (yy) {
+    return doneItems().some(function (i) { return itemYear(i) === yy && cats.indexOf(i.category) >= 0; });
+  };
+  var target = hasCat(y) ? y : (ys.filter(hasCat)[0] || y);
+  var pages = buildPages(yearItems(target));
+  var idx = -1;
+  pages.forEach(function (p, i) { if (idx < 0 && p.kind === "chapter" && cats.indexOf(p.category) >= 0) idx = i; });
+  state.yearChoice = target; state.pageIdx = idx >= 0 ? idx : 0; state.flip = "next"; state.mode = "book";
+  render();
+}
+
+/* ============ sheets ============ */
+function sheetHTML(title, body, foot) {
+  return '<div class="overlay" role="dialog" aria-modal="true" aria-label="' + esc(title) + '">'
+    + '<button type="button" class="scrim" data-action="close-sheet" aria-label="关闭"></button>'
+    + '<div class="sheet"><div class="sheet-head"><h2 class="serif">' + esc(title) + "</h2>"
+    + '<button type="button" data-action="close-sheet" aria-label="关闭表单">关闭</button></div>'
+    + '<div class="sheet-body scroll-area">' + body + "</div>"
+    + (foot ? '<div class="sheet-foot">' + foot + "</div>" : "")
+    + "</div></div>";
+}
+function starsHTML(value) {
+  var html = '<div class="stars" role="radiogroup" aria-label="评分" id="f-stars" data-value="' + value + '">';
+  for (var n = 1; n <= 5; n++) {
+    html += '<button type="button" role="radio" data-action="star" data-n="' + n + '" aria-checked="'
+      + (value === n) + '" aria-label="' + n + ' 星" class="' + (n <= value ? "on" : "") + '">★</button>';
+  }
+  return html + "<span>" + (value > 0 ? value + " 星" : "不打分") + "</span></div>";
+}
+function segHTML(id, options, value) {
+  return '<div class="seg" role="radiogroup" id="' + id + '" data-value="' + value + '">'
+    + options.map(function (o) {
+      return '<button type="button" role="radio" data-action="seg" data-seg="' + id + '" data-value="'
+        + o[0] + '" aria-checked="' + (value === o[0]) + '">' + o[1] + "</button>";
+    }).join("") + "</div>";
+}
+function openSheet(sheet) { state.sheet = sheet; renderSheet(); }
+function closeSheet() { state.sheet = null; document.getElementById("sheet-root").innerHTML = ""; }
+function renderSheet() {
+  var root = document.getElementById("sheet-root"), s = state.sheet;
+  if (!s) { root.innerHTML = ""; return; }
+  if (s.kind === "install") { root.innerHTML = installSheetHTML(); return; }
+  if (s.kind === "markDone") {
+    var it = s.item;
+    root.innerHTML = sheetHTML("看完了",
+      '<div class="edit-head"><span class="thumb">' + coverHTML(it) + '</span><span>'
+      + '<p class="t serif">' + esc(it.title) + '</p><p>' + catOf(it.category).label + "</p></span></div>"
+      + '<div class="field"><label for="done-date">看完日期</label>'
+      + '<input class="input" type="date" id="done-date" value="' + todayIso() + '"></div>'
+      + '<div class="field"><span class="lab">评分</span>' + starsHTML(0) + "</div>"
+      + '<div class="field"><label for="done-note">短评（可选）</label>'
+      + '<textarea class="input" id="done-note" rows="3" placeholder="一句话记下感受">' + esc(it.note || "") + "</textarea></div>",
+      '<p class="form-error" id="form-error" role="alert" hidden></p>'
+      + '<button type="button" class="btn-save" data-action="save-mark-done">记进年度册</button>');
+    return;
+  }
+  /* add / edit */
+  var item = s.item || null;
+  var status = item ? item.status : s.presetStatus;
+  var head = "";
+  if (item) {
+    head = '<div class="edit-head"><span class="thumb">' + coverHTML(item) + '</span><p>'
+      + catOf(item.category).label
+      + (item.status === "done" && item.finishedOn
+          ? " · " + item.finishedOn.slice(0, 4) + " 年 " + fmtDate(item.finishedOn) + "看完"
+          : item.status === "done" && item.year ? " · " + item.year + " 年看完（没记日期）"
+          : " · 在想看清单里")
+      + "</p></div>";
+  }
+  var body = head
+    + '<div class="field"><label for="f-title">标题</label>'
+    + '<input class="input" id="f-title" placeholder="书名、片名或剧名" value="' + esc(item ? item.title : "") + '"></div>'
+    + '<div class="field"><span class="lab">类别</span>'
+    + segHTML("f-category", CATEGORIES.map(function (c) { return [c.key, c.label]; }), item ? item.category : "book") + "</div>"
+    + '<div class="field"><span class="lab">状态</span>'
+    + segHTML("f-status", [["done", "已看完"], ["want", "想看"]], status) + "</div>"
+    + '<div class="two-col"><div class="field"><label for="f-author">作者 / 导演（可选）</label>'
+    + '<input class="input" id="f-author" placeholder="比如 亦舒" value="' + esc(item ? item.author : "") + '"></div>'
+    + '<div class="field" id="f-date-wrap"' + (status === "want" ? " hidden" : "") + '>'
+    + '<label for="f-date">看完日期（可不填）</label>'
+    + '<input class="input" type="date" id="f-date" value="'
+    + (item ? (item.finishedOn || "") : todayIso()) + '"></div></div>'
+    + '<div class="field" id="f-rating-wrap"' + (status === "want" ? " hidden" : "") + '>'
+    + '<span class="lab">评分</span>' + starsHTML(item && item.rating ? item.rating : 0) + "</div>"
+    + '<div class="field"><label for="f-note">短评（可选）</label>'
+    + '<textarea class="input" id="f-note" rows="3" placeholder="一句话记下感受">'
+    + esc(item ? item.note : "") + "</textarea></div>";
+  var foot = '<p class="form-error" id="form-error" role="alert" hidden></p>'
+    + '<button type="button" class="btn-save" data-action="save-item">保存</button>';
+  if (item) {
+    foot += s.confirmDelete
+      ? '<div class="confirm-row"><button type="button" class="yes" data-action="delete-item">确认删除《'
+        + esc(item.title) + '》</button><button type="button" class="no" data-action="cancel-delete">先不删</button></div>'
+      : '<button type="button" class="btn-delete" data-action="ask-delete">删除这条记录</button>';
+  }
+  root.innerHTML = sheetHTML(item ? "改一改" : "记一笔", body, foot);
+  var titleInput = document.getElementById("f-title");
+  if (titleInput && !item) setTimeout(function () { titleInput.focus(); }, 60);
+}
+function formError(msg) {
+  var el = document.getElementById("form-error");
+  if (el) { el.textContent = msg; el.hidden = !msg; }
+}
+function saveItem() {
+  var s = state.sheet, item = s.item || null;
+  var title = document.getElementById("f-title").value.trim();
+  if (!title) { formError("先填个标题吧。"); return; }
+  var category = document.getElementById("f-category").dataset.value;
+  var status = document.getElementById("f-status").dataset.value;
+  var finishedOn = status === "done" ? (document.getElementById("f-date").value || null) : null;
+  var rating = status === "done" ? Number(document.getElementById("f-stars").dataset.value) : 0;
+  var saved = sanitize({
+    id: item ? item.id : uid(), title: title, category: category, status: status,
+    author: document.getElementById("f-author").value.trim(),
+    finishedOn: finishedOn,
+    year: status === "done" && !finishedOn ? (item ? item.year : new Date().getFullYear()) : null,
+    rating: rating || null,
+    note: document.getElementById("f-note").value.trim(),
+    hue: item && item.title === title ? item.hue : hueOf(title),
+    cover: item && item.title === title ? item.cover : null
+  });
+  if (item) {
+    state.items = state.items.map(function (i) { return i.id === item.id ? saved : i; });
+  } else state.items.push(saved);
+  persist(); closeSheet();
+  if (saved.status === "done" && saved.year) {
+    state.yearChoice = saved.year; state.mode = "book"; state.pageIdx = 0; state.flip = "next";
+  } else state.mode = "want";
+  render();
+  toast(item ? "改好了，已存到本机" : "记下了，已存到本机");
+}
+function saveMarkDone() {
+  var item = state.sheet.item;
+  var date = document.getElementById("done-date").value;
+  if (!date) { formError("选一下看完的日期。"); return; }
+  var saved = sanitize({
+    id: item.id, title: item.title, category: item.category, status: "done",
+    author: item.author, finishedOn: date,
+    rating: Number(document.getElementById("f-stars").dataset.value) || null,
+    note: document.getElementById("done-note").value.trim(),
+    hue: item.hue, cover: item.cover
+  });
+  state.items = state.items.map(function (i) { return i.id === item.id ? saved : i; });
+  persist(); closeSheet();
+  state.yearChoice = saved.year; state.mode = "book"; state.pageIdx = 0; state.flip = "next";
+  render();
+  toast("《" + saved.title + "》记进 " + saved.year + " 年册了");
+}
+
+/* ============ PWA: install prompt + service worker ============ */
+var deferredInstall = null;
+var swStatus = "checking"; /* checking | controlled | limited | failed | unsupported */
+window.addEventListener("beforeinstallprompt", function (e) {
+  e.preventDefault();
+  deferredInstall = e;
+  document.getElementById("btn-install").classList.add("ready");
+  if (state.sheet && state.sheet.kind === "install") renderSheet();
+});
+window.addEventListener("appinstalled", function () {
+  deferredInstall = null;
+  toast("装好了，以后从主屏幕图标打开");
+  if (state.sheet && state.sheet.kind === "install") renderSheet();
+});
+function isStandalone() {
+  return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+}
+function isIOS() {
+  return /iphone|ipad|ipod/i.test(navigator.userAgent)
+    || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+function registerSW() {
+  if (!("serviceWorker" in navigator)) { swStatus = "unsupported"; return; }
+  navigator.serviceWorker.register("sw.js").then(onSW).catch(function () {
+    swStatus = "failed"; refreshInstallUI();
+  });
+  function onSW(reg) {
+    var pageScope = new URL("./", location.href).href;
+    swStatus = (reg.scope === pageScope || navigator.serviceWorker.controller) ? "controlled" : "limited";
+    if (swStatus === "controlled") document.getElementById("btn-install").classList.add("ready");
+    refreshInstallUI();
+  }
+}
+function refreshInstallUI() {
+  if (state.sheet && state.sheet.kind === "install") renderSheet();
+}
+window.addEventListener("online", function () { toast("有网了"); refreshInstallUI(); });
+window.addEventListener("offline", function () {
+  toast("已离线，记录照常能看能记");
+  refreshInstallUI();
+});
+
+function installSheetHTML() {
+  var swText = {
+    checking: "正在检查…",
+    controlled: "已启用，断网也能打开",
+    limited: "已缓存页面",
+    failed: "当前环境未能启用",
+    unsupported: "此浏览器不支持"
+  }[swStatus];
+  var body = '<dl class="status-rows">'
+    + "<div><dt>运行方式</dt><dd>" + (isStandalone() ? "主屏幕 App（全屏）" : "浏览器里打开") + "</dd></div>"
+    + "<div><dt>网络</dt><dd>" + (navigator.onLine ? "在线" : "离线") + "</dd></div>"
+    + "<div><dt>离线缓存</dt><dd>" + swText + "</dd></div>"
+    + "<div><dt>本地记录</dt><dd>" + state.items.length + " 条</dd></div></dl>";
+
+  if (isStandalone()) {
+    body += '<p class="note">已经在主屏幕 App 模式里运行了，断网也能打开，记录都存在这台设备上。</p>';
+  } else if (deferredInstall) {
+    body += '<div class="data-btns"><button type="button" class="wide" data-action="do-install">安装到主屏幕</button></div>'
+      + '<p class="note" style="margin-top:12px">装好后桌面会出现「书影音档案」图标，点开全屏运行，断网也能用。</p>';
+  } else if (isIOS()) {
+    body += "<h3 class=\"serif\">添加到主屏幕（iPhone / iPad）</h3>"
+      + '<ol class="steps"><li>用 <b>Safari</b> 打开这一页</li>'
+      + "<li>点底部（或顶部）的<b>分享</b>按钮</li>"
+      + "<li>往下找，点<b>添加到主屏幕</b></li>"
+      + "<li>点右上角<b>添加</b>，桌面就多一个图标</li></ol>"
+      + '<p class="note">从图标打开是全屏的，没有浏览器地址栏。记录存在这台设备的浏览器里，换设备或清浏览器数据会丢，记得偶尔导出备份。</p>';
+  } else {
+    body += "<h3 class=\"serif\">安装到主屏幕</h3>"
+      + '<ol class="steps"><li>点浏览器菜单（⋮ 或分享按钮）</li>'
+      + "<li>选<b>安装应用</b>或<b>添加到主屏幕</b></li></ol>"
+      + '<p class="note">如果菜单里没有这一项，说明当前打开方式（比如应用内预览）不支持安装；用手机浏览器直接打开这一页再试。记录存在这台设备的浏览器里，换设备或清浏览器数据会丢，记得偶尔导出备份。</p>';
+  }
+
+  body += "<h3 class=\"serif\">本地数据</h3>"
+    + '<p class="note">所有记录只存在这台设备的浏览器 localStorage 里，不上传。导出一份 JSON 备份，换手机时导入即可。</p>'
+    + '<div class="data-btns">'
+    + '<button type="button" data-action="export">导出备份</button>'
+    + '<button type="button" data-action="import">导入备份</button>'
+    + (state.sheet.confirmRestore
+        ? '<button type="button" class="danger" data-action="restore-seed">确认恢复初始 172 条（覆盖当前）</button>'
+        : '<button type="button" data-action="ask-restore-seed">恢复初始记录</button>')
+    + (state.sheet.confirmClear
+        ? '<button type="button" class="danger" data-action="clear-all">确认清空全部 ' + state.items.length + " 条</button>"
+        : '<button type="button" class="danger" data-action="ask-clear-all">清空全部记录</button>')
+    + "</div>"
+    + '<input type="file" id="import-file" accept="application/json,.json" hidden>'
+    + "<h3 class=\"serif\">怎么验证离线</h3>"
+    + '<p class="note">先在有网时打开一次（让缓存存好），然后开飞行模式，从主屏幕图标重新打开——档案架照常出现，记一笔、刷新，记录还在，就是离线成功了。'
+    + ((swStatus === "limited" || swStatus === "failed")
+        ? "注意：离线缓存需要通过 https 网址（或本机 localhost）打开才生效；直接双击本地文件、或在微信等应用的内置浏览器里打开，安装和离线都可能不完整，请用手机浏览器打开部署好的网址。"
+        : "")
+    + "</p>";
+  return sheetHTML("安装与本地数据", body, "");
+}
+function exportBackup() {
+  var blob = new Blob([JSON.stringify({ app: "yingyin-pwa", v: DATA_VERSION, exportedAt: new Date().toISOString(), items: state.items }, null, 2)],
+    { type: "application/json" });
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "影音读书记录-备份.json";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+  toast("备份已导出");
+}
+function importBackup(file) {
+  var reader = new FileReader();
+  reader.onload = function () {
+    try {
+      var parsed = JSON.parse(String(reader.result));
+      var arr = Array.isArray(parsed) ? parsed : parsed.items;
+      if (!Array.isArray(arr)) throw new Error("bad");
+      var items = arr.map(sanitize).filter(Boolean);
+      if (!items.length) { toast("这个文件里没有能导入的记录"); return; }
+      state.items = items; persist(); closeSheet(); render();
+      toast("导入了 " + items.length + " 条记录");
+    } catch (e) { toast("没能读这个备份文件"); }
+  };
+  reader.readAsText(file);
+}
+
+/* ============ events ============ */
+document.addEventListener("click", function (e) {
+  var el = e.target.closest("[data-action]");
+  if (!el) return;
+  var action = el.dataset.action;
+  if (action === "mode") { state.mode = el.dataset.mode; render(); }
+  else if (action === "year") { state.yearChoice = Number(el.dataset.year); state.pageIdx = 0; state.flip = "next"; render(); }
+  else if (action === "open-year") openYear(Number(el.dataset.year));
+  else if (action === "open-cat") openCategory(el.dataset.cats.split(","));
+  else if (action === "page") { if (!el.disabled) goPage(Number(el.dataset.idx)); }
+  else if (action === "shelf-dot") {
+    var shelf = document.getElementById("shelf");
+    if (shelf && state.shelfDims) {
+      var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      shelf.scrollTo({ left: Number(el.dataset.idx) * (state.shelfDims.cardW + state.shelfDims.gap),
+        behavior: reduce ? "auto" : "smooth" });
+    }
+  }
+  else if (action === "add") openSheet({ kind: "add", presetStatus: el.dataset.status || "done" });
+  else if (action === "edit") {
+    var item = state.items.filter(function (i) { return i.id === el.dataset.id; })[0];
+    if (item) openSheet({ kind: "edit", item: item });
+  }
+  else if (action === "mark-done") {
+    var it2 = state.items.filter(function (i) { return i.id === el.dataset.id; })[0];
+    if (it2) openSheet({ kind: "markDone", item: it2 });
+  }
+  else if (action === "close-sheet") closeSheet();
+  else if (action === "seg") {
+    var seg = document.getElementById(el.dataset.seg);
+    seg.dataset.value = el.dataset.value;
+    seg.querySelectorAll("button").forEach(function (b) {
+      b.setAttribute("aria-checked", String(b === el));
+    });
+    if (el.dataset.seg === "f-status") {
+      var want = el.dataset.value === "want";
+      document.getElementById("f-date-wrap").hidden = want;
+      document.getElementById("f-rating-wrap").hidden = want;
+    }
+  }
+  else if (action === "star") {
+    var wrap = document.getElementById("f-stars");
+    var n = Number(el.dataset.n);
+    var next = Number(wrap.dataset.value) === n ? 0 : n;
+    wrap.dataset.value = next;
+    wrap.querySelectorAll("button").forEach(function (b, i) {
+      b.classList.toggle("on", i < next);
+      b.setAttribute("aria-checked", String(i + 1 === next));
+    });
+    wrap.querySelector("span").textContent = next > 0 ? next + " 星" : "不打分";
+  }
+  else if (action === "save-item") saveItem();
+  else if (action === "save-mark-done") saveMarkDone();
+  else if (action === "ask-delete") { state.sheet.confirmDelete = true; renderSheet(); }
+  else if (action === "cancel-delete") { state.sheet.confirmDelete = false; renderSheet(); }
+  else if (action === "delete-item") {
+    var delId = state.sheet.item.id;
+    state.items = state.items.filter(function (i) { return i.id !== delId; });
+    persist(); closeSheet(); render(); toast("删掉了");
+  }
+  else if (action === "ask-restore-seed") { state.sheet.confirmRestore = true; renderSheet(); }
+  else if (action === "restore-seed") {
+    state.items = seedItems(); persist(); closeSheet();
+    state.mode = "archive"; state.shelfActive = 1; render();
+    toast("已恢复初始 172 条记录");
+  }
+  else if (action === "ask-clear-all") { state.sheet.confirmClear = true; renderSheet(); }
+  else if (action === "clear-all") {
+    state.items = []; persist(); closeSheet();
+    state.mode = "archive"; state.shelfActive = 1; render();
+    toast("全部记录已清空");
+  }
+  else if (action === "export") exportBackup();
+  else if (action === "import") document.getElementById("import-file").click();
+  else if (action === "do-install") {
+    if (deferredInstall) {
+      deferredInstall["prompt"](); /* PWA 安装提示 API，非 window 弹窗 */
+      deferredInstall.userChoice.then(function (choice) {
+        if (choice.outcome === "accepted") toast("正在安装…");
+        deferredInstall = null;
+        if (state.sheet && state.sheet.kind === "install") renderSheet();
+      });
+    }
+  }
+});
+document.addEventListener("change", function (e) {
+  if (e.target.id === "import-file" && e.target.files && e.target.files[0]) {
+    importBackup(e.target.files[0]);
+    e.target.value = "";
+  }
+});
+document.getElementById("btn-add").addEventListener("click", function () {
+  openSheet({ kind: "add", presetStatus: state.mode === "want" ? "want" : "done" });
+});
+document.getElementById("btn-install").addEventListener("click", function () {
+  openSheet({ kind: "install" });
+});
+var resizeTimer = null;
+window.addEventListener("resize", function () {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(function () {
+    if (state.mode === "archive") fitShelf(true);
+  }, 120);
+});
+window.addEventListener("orientationchange", function () {
+  setTimeout(function () { if (state.mode === "archive") fitShelf(true); }, 200);
+});
+
+/* ============ boot ============ */
+render();
+registerSW();
+</script>
+</body>
+</html>
